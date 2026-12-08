@@ -31,8 +31,6 @@ jobs:
       - name: Set up Android SDK
         run: |
           set -euo pipefail
-          export ANDROID_SDK_ROOT=/usr/local/lib/android/sdk
-          export PATH=$ANDROID_SDK_ROOT/cmdline-tools/latest/bin:$ANDROID_SDK_ROOT/platform-tools:$PATH
           echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
           yes | sdkmanager --licenses > /dev/null 2>&1 || true
           sdkmanager --install "platforms;android-36" "build-tools;36.0.0" "platform-tools"
@@ -64,7 +62,7 @@ jobs:
           fi
 
           cat > keystore.properties <<EOF
-          storeFile=release.keystore
+          storeFile=../release.keystore
           storePassword=$STORE_PASSWORD
           keyAlias=$KEY_ALIAS
           keyPassword=$KEY_PASSWORD
@@ -81,7 +79,6 @@ jobs:
       - name: Verify and rename APK
         run: |
           set -euo pipefail
-          export ANDROID_SDK_ROOT=/usr/local/lib/android/sdk
           APK="$(find app/build/outputs/apk/foss/release -name '*.apk' | head -n 1)"
           if [ -z "$APK" ]; then
             echo "No APK was produced" >&2
