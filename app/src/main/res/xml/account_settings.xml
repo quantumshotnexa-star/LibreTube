@@ -2,6 +2,25 @@
 <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
 
+    <PreferenceCategory android:title="@string/youtube_account">
+        <Preference
+            android:icon="@drawable/ic_login_filled"
+            android:selectable="false"
+            app:key="youtube_account_status"
+            app:title="@string/youtube_connection_status" />
+
+        <Preference
+            android:icon="@drawable/ic_login_filled"
+            app:key="youtube_login"
+            app:title="@string/youtube_sign_in" />
+
+        <Preference
+            android:icon="@drawable/ic_reset"
+            app:isPreferenceVisible="false"
+            app:key="youtube_logout"
+            app:title="@string/youtube_sign_out" />
+    </PreferenceCategory>
+
     <PreferenceCategory android:title="@string/data_synchronization">
         <com.github.libretube.ui.views.ButtonGroupPreference
             android:icon="@drawable/ic_region"
