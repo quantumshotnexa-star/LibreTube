@@ -1,0 +1,37 @@
+name: Build signed arm64-v8a FOSS release APK
+
+on:
+  push:
+    branches: [ yt-auth ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+      - name: Generate keystore if needed
+        run: |
+          if [ ! -f keystore.properties ]; then
+            keytool -genkeypair -v -keystore release.keystore -storepass password -alias libre -keypass password -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=LibreTube,O=LibreTube,C=US"
+            printf 'storeFile=release.keystore\nstorePassword=password\nkeyAlias=libre\nkeyPassword=password\n' > keystore.properties
+            cp release.keystore app/release.keystore
+          fi
+      - name: Build release APK
+        run: ./gradlew :app:assembleFossRelease -Parm64Only --no-daemon -Dorg.gradle.jvmargs="-Xmx3g"
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-foss-release
+          path: app/build/outputs/apk/foss/release/*.apk
+      - name: Create release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: yt-auth-build
+          files: app/build/outputs/apk/foss/release/*.apk
