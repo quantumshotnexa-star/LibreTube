@@ -81,6 +81,13 @@
             android:screenOrientation="locked" />
 
         <activity
+            android:name=".ui.activities.YouTubeLoginActivity"
+            android:exported="false"
+            android:label="@string/youtube_sign_in"
+            android:theme="@style/BaseTheme"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
             android:name=".ui.activities.ZoomableImageActivity"
             android:screenOrientation="locked" />
 
