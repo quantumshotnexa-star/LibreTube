@@ -38,6 +38,21 @@ android {
         versionName = "32.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         resValue("string", "app_name", "LibreTube")
+
+        // used by the CI release build to only ship the arm64-v8a native libraries
+        if (project.hasProperty("arm64Only")) {
+            ndk {
+                abiFilters += listOf("arm64-v8a")
+            }
+        }
+    }
+
+    flavorDimensions += "distribution"
+    productFlavors {
+        // the FOSS build is the only flavor and the one that gets distributed
+        create("foss") {
+            dimension = "distribution"
+        }
     }
 
     ksp {
@@ -135,6 +150,7 @@ dependencies {
     implementation(libs.androidx.navigation.ui)
     implementation(libs.androidx.preference)
     implementation(libs.androidx.documentfile)
+    implementation(libs.androidx.security.crypto)
     implementation(libs.androidx.work.runtime)
     implementation(libs.androidx.collection)
     implementation(libs.androidx.media)
