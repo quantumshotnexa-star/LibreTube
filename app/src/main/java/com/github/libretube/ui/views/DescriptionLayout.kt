@@ -12,6 +12,9 @@ import androidx.core.view.isGone
 import androidx.core.view.isVisible
 import com.github.libretube.R
 import com.github.libretube.api.SponsorBlockLabelHelper
+import com.github.libretube.api.innertube.InnerTubeRepository
+import com.github.libretube.api.innertube.YouTubeAuthException
+import com.github.libretube.api.innertube.YouTubeAuthStore
 import com.github.libretube.api.obj.Segment
 import com.github.libretube.api.obj.Streams
 import com.github.libretube.databinding.DescriptionLayoutBinding
@@ -19,10 +22,14 @@ import com.github.libretube.enums.SbSkipOptions
 import com.github.libretube.extensions.formatShort
 import com.github.libretube.helpers.ClipboardHelper
 import com.github.libretube.helpers.PlayerHelper
+import com.github.libretube.extensions.toastFromMainDispatcher
 import com.github.libretube.ui.activities.VideoTagsAdapter
 import com.github.libretube.util.HtmlParser
 import com.github.libretube.util.LinkHandler
 import com.github.libretube.util.TextUtils
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import java.util.Locale
 
 class DescriptionLayout(
@@ -31,6 +38,7 @@ class DescriptionLayout(
 ) : LinearLayout(context, attributeSet) {
     val binding = DescriptionLayoutBinding.inflate(LayoutInflater.from(context), this, true)
     private var streams: Streams? = null
+    private var ratingVideoId: String? = null
     var handleLink: (link: String) -> Unit = {}
 
     private val videoTagsAdapter = VideoTagsAdapter()
@@ -45,6 +53,36 @@ class DescriptionLayout(
         }
 
         binding.tagsRecycler.adapter = videoTagsAdapter
+
+        binding.textLike.setOnClickListener { rateVideo(1) }
+        binding.textDislike.setOnClickListener { rateVideo(-1) }
+    }
+
+    /**
+     * Like or dislike the currently playing video on the real YouTube account. Does nothing but
+     * asking the user to sign in while in anonymous mode.
+     */
+    private fun rateVideo(rating: Int) {
+        val videoId = ratingVideoId ?: return
+
+        if (!YouTubeAuthStore.isLoggedIn()) {
+            CoroutineScope(Dispatchers.Main).launch {
+                context.toastFromMainDispatcher(R.string.youtube_sign_in_required)
+            }
+            return
+        }
+
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                InnerTubeRepository.setRating(videoId, rating)
+                context.toastFromMainDispatcher(R.string.youtube_rating_updated)
+            } catch (e: YouTubeAuthException) {
+                YouTubeAuthStore.handleExpiredSession()
+                context.toastFromMainDispatcher(R.string.youtube_rating_failed)
+            } catch (e: Exception) {
+                context.toastFromMainDispatcher(R.string.youtube_rating_failed)
+            }
+        }
     }
 
     fun setSegments(segments: List<Segment>) {
@@ -60,8 +98,9 @@ class DescriptionLayout(
     }
 
     @SuppressLint("SetTextI18n")
-    fun setStreams(streams: Streams) {
+    fun setStreams(streams: Streams, videoId: String? = null) {
         this.streams = streams
+        this.ratingVideoId = videoId ?: ratingVideoId
 
         val views = streams.views.formatShort()
         val date = TextUtils.formatRelativeDate(streams.uploaded ?: -1L)
@@ -69,8 +108,9 @@ class DescriptionLayout(
             playerViewsInfo.text = context.getString(R.string.normal_views, views, TextUtils.SEPARATOR + date)
 
             textLike.text = streams.likes.formatShort()
-            textDislike.isVisible = streams.dislikes >= 0
-            textDislike.text = streams.dislikes.formatShort()
+            // the dislike count may be hidden, but disliking still needs to be possible when signed in
+            textDislike.isVisible = streams.dislikes >= 0 || YouTubeAuthStore.isLoggedIn()
+            textDislike.text = if (streams.dislikes >= 0) streams.dislikes.formatShort() else ""
 
             playerTitle.text = streams.title
             playerDescription.text = streams.description
