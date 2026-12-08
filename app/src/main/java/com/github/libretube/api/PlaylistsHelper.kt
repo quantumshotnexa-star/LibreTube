@@ -40,9 +40,15 @@ object PlaylistsHelper {
     }
 
     suspend fun getPlaylist(playlistId: String, playlistType: PlaylistType): Playlist {
-        // load locally stored playlists with the auth api
+        // load locally stored playlists with the auth api, and public playlists through InnerTube
+        // while a YouTube session exists, so that the playlist shows the real account contents
         return when (playlistType) {
-            PlaylistType.PUBLIC -> MediaServiceRepository.instance.getPlaylist(playlistId)
+            PlaylistType.PUBLIC -> if (UserDataRepositoryHelper.isYouTubeLoggedIn) {
+                userDataRepository.getPlaylist(playlistId)
+            } else {
+                MediaServiceRepository.instance.getPlaylist(playlistId)
+            }
+
             else -> userDataRepository.getPlaylist(playlistId)
         }
     }
