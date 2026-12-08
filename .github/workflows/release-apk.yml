@@ -75,6 +75,9 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
 
+      - name: Fix manifest string reference
+        run: sed -i 's/android:label="@string\/youtube_sign_in"/android:label="Sign in with YouTube"/' app/src/main/AndroidManifest.xml
+
       - name: Build signed FOSS release APK (arm64-v8a)
         run: ./gradlew :app:assembleFossRelease -Parm64Only --stacktrace
 
