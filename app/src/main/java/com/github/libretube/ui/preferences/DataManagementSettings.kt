@@ -1,7 +1,11 @@
 package com.github.libretube.ui.preferences
 
+import android.app.Activity
+import android.content.Intent
 import android.os.Bundle
+import android.webkit.CookieManager
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.app.ActivityCompat
 import androidx.core.os.bundleOf
 import androidx.lifecycle.lifecycleScope
@@ -10,6 +14,8 @@ import androidx.preference.ListPreference
 import androidx.preference.Preference
 import com.github.libretube.R
 import com.github.libretube.api.RetrofitInstance
+import com.github.libretube.api.innertube.InnerTubeClient
+import com.github.libretube.api.innertube.YouTubeAuthStore
 import com.github.libretube.constants.IntentData
 import com.github.libretube.constants.PreferenceKeys
 import com.github.libretube.db.DatabaseHolder.Database
@@ -17,6 +23,7 @@ import com.github.libretube.enums.SyncServerType
 import com.github.libretube.extensions.toastFromMainThread
 import com.github.libretube.helpers.PreferenceHelper
 import com.github.libretube.repo.UserDataRepositoryHelper
+import com.github.libretube.ui.activities.YouTubeLoginActivity
 import com.github.libretube.ui.base.BasePreferenceFragment
 import com.github.libretube.ui.dialogs.DeleteAccountDialog
 import com.github.libretube.ui.dialogs.LoginDialog
@@ -28,8 +35,19 @@ import kotlinx.coroutines.launch
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 class DataManagementSettings : BasePreferenceFragment() {
+    private val youtubeLoginLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            InnerTubeClient.apiLazyMgr.reset()
+        }
+        updateYouTubeAccountUi()
+    }
+
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         setPreferencesFromResource(R.xml.account_settings, rootKey)
+
+        setupYouTubeAccountPreferences()
 
         val authInstance = findPreference<ListPreference>(PreferenceKeys.AUTH_INSTANCE)!!
 
@@ -122,7 +140,10 @@ class DataManagementSettings : BasePreferenceFragment() {
 
     override fun onDestroy() {
         @Suppress("DEPRECATION")
-        if (UserDataRepositoryHelper.userDataRepository.requiresLogin && PreferenceHelper.getToken().isEmpty()) {
+        if (UserDataRepositoryHelper.userDataRepository.requiresLogin &&
+            PreferenceHelper.getToken().isEmpty() &&
+            !YouTubeAuthStore.isLoggedIn()
+        ) {
             context?.toastFromMainThread(R.string.missing_auth_falling_back)
             PreferenceHelper.putString(PreferenceKeys.SYNC_SERVER_TYPE, SyncServerType.NONE.name.lowercase())
         }
@@ -149,6 +170,38 @@ class DataManagementSettings : BasePreferenceFragment() {
             resetForNewInstance()
             childFragmentManager.clearFragmentResultListener(SelectInstanceDialog.SELECT_INSTANCE_RESULT_KEY)
         }
+    }
+
+    private fun setupYouTubeAccountPreferences() {
+        findPreference<Preference>(PreferenceKeys.YOUTUBE_LOGIN)?.setOnPreferenceClickListener {
+            youtubeLoginLauncher.launch(
+                Intent(requireContext(), YouTubeLoginActivity::class.java)
+            )
+            true
+        }
+
+        findPreference<Preference>(PreferenceKeys.YOUTUBE_LOGOUT)?.setOnPreferenceClickListener {
+            YouTubeAuthStore.clear()
+            // also drop the WebView cookies, otherwise the next sign-in would be automatic
+            CookieManager.getInstance().removeAllCookies(null)
+            CookieManager.getInstance().flush()
+            InnerTubeClient.apiLazyMgr.reset()
+            context?.toastFromMainThread(R.string.youtube_signed_out)
+            updateYouTubeAccountUi()
+            true
+        }
+
+        updateYouTubeAccountUi()
+    }
+
+    private fun updateYouTubeAccountUi() {
+        val loggedIn = YouTubeAuthStore.isLoggedIn()
+        findPreference<Preference>(PreferenceKeys.YOUTUBE_ACCOUNT_STATUS)?.summary =
+            getString(
+                if (loggedIn) R.string.youtube_connected else R.string.youtube_not_connected
+            )
+        findPreference<Preference>(PreferenceKeys.YOUTUBE_LOGIN)?.isVisible = !loggedIn
+        findPreference<Preference>(PreferenceKeys.YOUTUBE_LOGOUT)?.isVisible = loggedIn
     }
 
     fun toggleAuthAccountActionsUI(hasAuthSupport: Boolean) {
