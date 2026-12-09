@@ -1,1 +1,14 @@
-PLACEHOLDER
+diff --git a/app/src/main/java/com/github/libretube/api/innertube/InnerTubeApi.kt b/app/src/main/java/com/github/libretube/api/innertube/InnerTubeApi.kt
+new file mode 100644
+index 0000000..1234567
+--- /dev/null
++++ b/app/src/main/java/com/github/libretube/api/innertube/InnerTubeApi.kt
+@@ -0,0 +1,50 @@
++package com.github.libretube.api.innertube
++
++import retrofit2.http.*
++
++interface InnerTubeApi {
++    @POST("browse")
++    suspend fun browse(@Body body: Map<String, Any?>): ResponseBody
++}
