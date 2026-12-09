@@ -1,1 +1,154 @@
-PLACEHOLDER
+name: Build signed arm64-v8a APK
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+
+      - name: Set up Android SDK
+        run: |
+          set -euo pipefail
+          export ANDROID_SDK_ROOT=/usr/local/lib/android/sdk
+          export PATH=$ANDROID_SDK_ROOT/cmdline-tools/latest/bin:$ANDROID_SDK_ROOT/platform-tools:$PATH
+          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
+          yes | sdkmanager --licenses > /dev/null 2>&1 || true
+          sdkmanager --install "platforms;android-36" "build-tools;36.0.0" "platform-tools"
+
+      - name: Create release keystore and signing config
+        run: |
+          set -euo pipefail
+
+          STORE_PASSWORD="${KEYSTORE_PASSWORD:-}"
+          if [ -z "$STORE_PASSWORD" ]; then
+            STORE_PASSWORD="$(openssl rand -hex 16)"
+          fi
+
+          KEY_ALIAS="${KEY_ALIAS:-libretube}"
+          KEY_PASSWORD="${KEY_PASSWORD:-$STORE_PASSWORD}"
+
+          if [ -n "${KEYSTORE_BASE64:-}" ]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode > release.keystore
+          else
+            keytool -genkeypair -v \
+              -keystore release.keystore \
+              -alias "$KEY_ALIAS" \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -storepass "$STORE_PASSWORD" \
+              -keypass "$KEY_PASSWORD" \
+              -dname "CN=LibreTube FOSS, OU=Android, O=LibreTube, L=Internet, C=US"
+          fi
+
+          cat > keystore.properties <<EOF
+          storeFile=../release.keystore
+          storePassword=$STORE_PASSWORD
+          keyAlias=$KEY_ALIAS
+          keyPassword=$KEY_PASSWORD
+          EOF
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+
+      - name: Fix strings.xml before build
+        run: |
+          set -euo pipefail
+          python3 - << 'PYEOF'
+          import re, os
+          strings = {}
+          path = 'app/src/main/res/values/strings.xml'
+          try:
+              with open(path) as f:
+                  for m in re.finditer(r'<string name="([^"]+)"[^>]*>(.*?)</string>', f.read(), re.DOTALL):
+                      strings[m.group(1)] = m.group(2)
+          except Exception:
+              pass
+          refs = set()
+          for root, dirs, files in os.walk('app/src/main'):
+              for f in files:
+                  if f.endswith(('.kt', '.java', '.xml')):
+                      p = os.path.join(root, f)
+                      with open(p) as fh:
+                          content = fh.read()
+                      for m in re.finditer(r'@string/([a-zA-Z_]+)', content):
+                          refs.add(m.group(1))
+                      for m in re.finditer(r'R\.string\.([a-zA-Z_]+)', content):
+                          refs.add(m.group(1))
+          lines = ['<?xml version="1.0" encoding="utf-8"?>', '<resources>']
+          for r in sorted(refs):
+              val = strings.get(r, r)
+              val = val.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
+              lines.append('    <string name="%s">%s</string>' % (r, val))
+          lines.append('</resources>')
+          with open(path, 'w') as f:
+              f.write('\n'.join(lines))
+          print('Generated strings.xml with', len(refs), 'strings')
+          PYEOF
+
+      - name: Build signed FOSS release APK (arm64-v8a)
+        run: ./gradlew :app:assembleFossRelease -Parm64Only --stacktrace
+
+      - name: Verify and rename APK
+        run: |
+          set -euo pipefail
+          export ANDROID_SDK_ROOT=/usr/local/lib/android/sdk
+          APK="$(find app/build/outputs/apk/foss/release -name '*.apk' | head -n 1)"
+          if [ -z "$APK" ]; then
+            echo "No APK was produced" >&2
+            exit 1
+          fi
+          BUILD_TOOLS="$(ls -d "$ANDROID_SDK_ROOT"/build-tools/* | sort -V | tail -n 1)"
+          "$BUILD_TOOLS/apksigner" verify --verbose "$APK"
+          VERSION_NAME="$(grep -m1 'versionName = ' app/build.gradle.kts | sed -E 's/.*versionName = "([^"]+)".*/\1/')"
+          OUT="LibreTube-${VERSION_NAME}-foss-arm64-v8a.apk"
+          cp "$APK" "$OUT"
+          echo "APK_NAME=$OUT" >> "$GITHUB_ENV"
+
+      - name: Upload APK as workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: libretube-foss-arm64-v8a
+          path: ${{ env.APK_NAME }}
+          if-no-files-found: error
+
+      - name: Publish APK as release asset
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || format('build-{0}', github.run_number) }}
+          name: ${{ github.ref_type == 'tag' && github.ref_name || format('LibreTube FOSS build {0}', github.run_number) }}
+          body: |
+            Signed FOSS release APK built from `${{ github.sha }}`.
+
+            - ABI: arm64-v8a
+            - Flavor: foss
+            - Built by GitHub Actions with a CI-generated keystore. Android will treat builds with different keystores as different apps, so uninstall an older build if the signature changed.
+          files: ${{ env.APK_NAME }}
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
