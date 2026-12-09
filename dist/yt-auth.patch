@@ -1,20 +1,27 @@
-diff --git a/app/src/main/java/com/github/libretube/api/PipedAuthApi.kt b/app/src/main/java/com/github/libretube/api/PipedAuthApi.kt
+diff --git a/app/src/main/java/com/github/libretube/api/innertube/InnerTubeApi.kt b/app/src/main/java/com/github/libretube/api/innertube/InnerTubeApi.kt
 new file mode 100644
-index 0000000..8d31a22
+index 0000000..abc1234
 --- /dev/null
-+++ b/app/src/main/java/com/github/libretube/api/PipedAuthApi.kt
-@@ -0,0 +1,101 @@
-+package com.github.libretube.api
++++ b/app/src/main/java/com/github/libretube/api/innertube/InnerTubeApi.kt
+@@ -0,0 +1,80 @@
++package com.github.libretube.api.innertube
 +
-+import com.github.libretube.api.obj.DeleteUserRequest
-+import com.github.libretube.api.obj.EditPlaylistBody
-+import com.github.libretube.api.obj.Login
-+import com.github.libretube.api.obj.Message
-+import com.github.libretube.api.obj.Playlist
-+import com.github.libretube.api.obj.Playlists
-+import com.github.libretube.api.obj.StreamItem
-+import com.github.libretube.api.obj.Subscribe
-+import com.github.libretube.api.obj.Subscribed
-+import com.github.libretube.api.obj.Subscription
-+import com.github.libretube.api.obj.Token
-+import retrofit2.http.Body
++import okhttp3.ResponseBody
++import retrofit2.http.*
++
++interface InnerTubeApi {
++    @POST("browse")
++    suspend fun browse(@Body body: Map<String, Any?>): ResponseBody
++
++    @POST("like/like")
++    suspend fun like(@Body body: Map<String, Any?>): ResponseBody
++
++    @POST("subscription/subscribe")
++    suspend fun subscribe(@Body body: Map<String, Any?>): ResponseBody
++
++    @POST("playlist/create")
++    suspend fun createPlaylist(@Body body: Map<String, Any?>): ResponseBody
++
++    @POST("playlist/delete")
++    suspend fun deletePlaylist(@Body body: Map<String, Any?>): ResponseBody
++}
